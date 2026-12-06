@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a reproducible problem in our interface or setup.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Include the exact error text, with private paths or tokens removed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the app...
+        2. Upload a permitted sample...
+        3. Click Run...
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: Environment
+      description: OS, Python version, GPU and VRAM, and See-through commit if known.
+    validations:
+      required: true

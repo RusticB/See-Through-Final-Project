@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: "If you use this project, cite the See-through paper listed in THIRD_PARTY_NOTICES.md."
+title: "See-Through Final Project"
+type: software
+authors:
+  - name: "See-Through Final Project Team"
+license: MIT

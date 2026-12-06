@@ -1,2 +1,40 @@
-# See-Through-Final-Project
-Computer graphics final project: a local app that runs See-through’s pretrained pipeline to decompose anime character illustrations into semantic layers, estimate pseudo-depth, and export layered PSD files.
+# See-Through Final Project
+
+A local application for our computer graphics final project. It accepts one anime character illustration, calls the pretrained [See-through pipeline](https://github.com/shitagaki-lab/see-through), and provides the resulting layered PSD and intermediate previews.
+
+## Project description
+
+> We build a lightweight application around See-through’s pretrained pipeline to decompose a single anime character illustration into semantic layers, estimate pseudo-depth, and export a layered PSD. We evaluate the output and usability on several input illustrations.
+
+The output can be used as a starting point for 2.5D animation workflows. This project does not build a rig or generate an animation.
+
+## What is in scope
+
+- Upload one PNG, JPEG, or WEBP illustration.
+- Run the published pretrained pipeline for transparent-layer generation, semantic part decomposition, and pseudo-depth estimation.
+- Show status, errors, the input, and available intermediate image previews.
+- Download the layered PSD.
+- Evaluate results on a small set of properly licensed test illustrations and document limitations.
+
+We do not train models, recreate the model architecture, build a rig, or render an animation.
+
+## Architecture
+
+This repository contains our original Streamlit interface and a thin process adapter. The See-through source repository and its model weights are installed separately and are not copied into this repository. The adapter invokes the upstream `inference/scripts/inference_psd.py` command and displays the outputs it produces.
+
+## Requirements and compute
+
+- Git and Conda (or a compatible Python environment manager).
+- Python 3.12, following the upstream setup instructions.
+- A CUDA-capable NVIDIA GPU is recommended. The upstream default at 1280 resolution uses approximately 12–16 GB VRAM.
+- The first model run downloads model weights and may take longer than later runs. Keep enough disk space for the environment, model cache, and generated outputs.
+
+See-through's dependencies are substantial and include compiled packages. Follow the current upstream README for the correct PyTorch/CUDA command for your machine. Installing only this repository's `requirements-app.txt` does not install the models.
+
+## Setup
+
+1. Create a private GitHub repository for the class team and clone it to your computer.
+2. Clone the upstream project separately:
+
+   ```bash
+   git clone https://github.com/shitagaki-lab/see-through.git third_party/see-through
