@@ -33,11 +33,14 @@ See-through's dependencies are substantial and include compiled packages. Follow
 
 ## Setup
 
-1. Clone the class project into your repository,
+### 1. Clone the class project and See-through
+
+```bash
+1. Clone the class project into your repository.
 2. Clone the upstream See-through repository separately into its own folder:
 
-mkdir ~/User/See_Through
-git clone https://github.com/shitagaki-lab/see-through.git ~/User/See_Through/see-through
+   mkdir ~/User/See_Through
+   git clone https://github.com/shitagaki-lab/see-through.git ~/User/See_Through/see-through
 
 The project should look like this:
 
@@ -45,10 +48,9 @@ The project should look like this:
 ├── Final_Project/
 │   └── See-Through-Final-Project/  # Class project and team work
 └── See_Through/
-    └── see-through/                # Upstream See-through code
+    └── see-through/               # Upstream See-through code
 
 3. Install miniforge and run as Administrator:
-
 https://github.com/conda-forge/miniforge
 
 1. Use "Just Me" and set the destination to: "C:\miniforge3"
@@ -79,3 +81,4 @@ python -m pip install -r requirements.txt
 New-Item -ItemType Junction -Path .\assets -Target "$PWD\common\assets"
 
 Select the Conda environment for VS Code: press Ctrl+Shift+P, choose Python: Select Interpreter, then select see_through (Python 3.12).
+```
