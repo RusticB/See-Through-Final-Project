@@ -33,52 +33,51 @@ See-through's dependencies are substantial and include compiled packages. Follow
 
 ## Setup
 
-### 1. Clone the class project and See-through
-
 ```bash
-1. Clone the class project into your repository.
-2. Clone the upstream See-through repository separately into its own folder:
+1. Clone the class project and See-through
+# Clone the class project into your repository.
+# Clone the upstream See-through repository separately into its own folder:
+  mkdir ~/CS450_Final_Project/
+  git clone git@github.com:your_username/See-Through-Final-Project.git
+  git clone https://github.com/shitagaki-lab/see-through.git
 
-   mkdir ~/User/See_Through
-   git clone https://github.com/shitagaki-lab/see-through.git ~/User/See_Through/see-through
 
-The project should look like this:
+# The project should look something like this:
+~/CS450_Final_Project/
+├── see-through/
+│   └── /  # Upstream See-through code
+└── See-Through-Final-Project/
+    └── /   # Class project and team work
 
-~/User/
-├── Final_Project/
-│   └── See-Through-Final-Project/  # Class project and team work
-└── See_Through/
-    └── see-through/               # Upstream See-through code
+2. Install miniforge and run as Administrator:
+     https://github.com/conda-forge/miniforge
 
-3. Install miniforge and run as Administrator:
-https://github.com/conda-forge/miniforge
+# Use "Just Me" and set the destination to: "C:\miniforge3"
+# Install and reopen Miniforge Prompt from Start
+# In Miniforge Prompt, run: conda init powershell
 
-1. Use "Just Me" and set the destination to: "C:\miniforge3"
-2. Install and reopen Miniforge Prompt from Start
-3. In Miniforge Prompt, run: conda init powershell
-
-4. Install the See-through environment:
-
+3. Install the See-through environment:
 https://github.com/shitagaki-lab/see-through#environment-setup
 
-1. Create environment
+# 1. Create environment
 conda create -n see_through python=3.12 -y
 conda activate see_through
 
-2. Install PyTorch
+# 2. Install PyTorch
 aarch64 users: the pinned versions below may not be available; use torch>=2.9.0 instead
-python -m pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0
+  --index-url https://download.pytorch.org/whl/cpu
 
-AMD ROCm users: install the ROCm wheel set that matches your local ROCm runtime instead.
-For example, on ROCm 7.2:
-pip install torch torchvision torchaudio \
---index-url https://download.pytorch.org/whl/rocm7.2
+# 3. AMD ROCm users: install the ROCm wheel set that matches your local ROCm runtime instead.
+For example, on ROCm 7.2: pip install torch torchvision torchaudio \
+  --index-url https://download.pytorch.org/whl/rocm7.2
 
-4. Install dependencies (includes common utilities and annotators)
+# 4. Install dependencies (includes common utilities and annotators)
 python -m pip install -r requirements.txt
 
-5. Create assets symlink (you can also copy assets to the root if you prefer)
+# 5. Create assets symlink (you can also copy assets to the root if you prefer)
 New-Item -ItemType Junction -Path .\assets -Target "$PWD\common\assets"
 
-Select the Conda environment for VS Code: press Ctrl+Shift+P, choose Python: Select Interpreter, then select see_through (Python 3.12).
+Select the Conda environment for VS Code: press Ctrl+Shift+P, choose Python:
+Select Interpreter, then select see_through (Python 3.12).
 ```
