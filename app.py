@@ -1,10 +1,10 @@
 """Small Streamlit front end for the upstream See-through inference pipeline."""
-from __future__ import annotations
+# from __future__ import annotations
+# import os
+# import subprocess
+# import sys
 
-import os
 import re
-import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -12,12 +12,30 @@ from pathlib import Path
 import streamlit as st
 from PIL import Image, UnidentifiedImageError
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-OUTPUT_ROOT = PROJECT_ROOT / "outputs"
-ALLOWED_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+from src.config import (
+        PROJECT_ROOT,
+        OUTPUT_ROOT,
+        ALLOWED_SUFFIXES,
+        MAX_UPLOAD_BYTES,
+)
 
-st.set_page_config(page_title="See-through Layer Export", page_icon="🖼️", layout="wide")
+from src.pipeline_runner import (
+        start_inference,
+        tail_text,
+        progress_label,
+)
+
+# PROJECT_ROOT = Path(__file__).resolve().parent
+# OUTPUT_ROOT = PROJECT_ROOT / "outputs"
+# ALLOWED_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+# MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+st.set_page_config(
+        page_title="See-through Layer Export",
+        page_icon="🖼️",
+        layout="wide",
+)
+
 st.title("See-through Layer Export")
 st.write(
     "Upload one anime character illustration, run the pretrained See-through pipeline, "
@@ -29,46 +47,45 @@ st.caption(
 )
 
 
-def configured_pipeline() -> tuple[Path, str]:
-    root_value = os.environ.get("SEE_THROUGH_ROOT", "").strip()
-    if not root_value:
-        raise RuntimeError(
-            "Set SEE_THROUGH_ROOT to the local path of the cloned "
-            "shitagaki-lab/see-through repository."
-        )
-
-    root = Path(root_value).expanduser().resolve()
-    script = root / "inference" / "scripts" / "inference_psd.py"
-
-    if not script.is_file():
-        raise RuntimeError(f"Could not find the See-through inference script: {script}")
-
-    python = os.environ.get("SEE_THROUGH_PYTHON", sys.executable)
-    return root, python
-
-
-def tail_text(path: Path, limit: int = 5000) -> str:
-    try:
-        with path.open("rb") as stream:
-            stream.seek(max(0, path.stat().st_size - limit))
-            return stream.read().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
+# def configured_pipeline() -> tuple[Path, str]:
+#     root_value = os.environ.get("SEE_THROUGH_ROOT", "").strip()
+#     if not root_value:
+#         raise RuntimeError(
+#             "Set SEE_THROUGH_ROOT to the local path of the cloned "
+#             "shitagaki-lab/see-through repository."
+#         )
+# 
+#     root = Path(root_value).expanduser().resolve()
+#     script = root / "inference" / "scripts" / "inference_psd.py"
+# 
+#     if not script.is_file():
+#         raise RuntimeError(f"Could not find the See-through inference script: {script}")
+# 
+#     python = os.environ.get("SEE_THROUGH_PYTHON", sys.executable)
+#     return root, python
 
 
-def progress_label(log_text: str) -> str:
-    lowered = log_text.lower()
+# def tail_text(path: Path, limit: int = 5000) -> str:
+#     try:
+#         with path.open("rb") as stream:
+#             stream.seek(max(0, path.stat().st_size - limit))
+#             return stream.read().decode("utf-8", errors="replace")
+#     except OSError:
+#         return ""
 
-    if "running layerdiff" in lowered:
-        return "Generating transparent layers (LayerDiff 3D)…"
-
-    if "running marigold" in lowered:
-        return "Estimating pseudo-depth (Marigold)…"
-
-    if "running" in lowered:
-        return "Separating semantic parts and assembling the PSD…"
-
-    return "Starting the pretrained pipeline…"
+# def progress_label(log_text: str) -> str:
+#     lowered = log_text.lower()
+# 
+#     if "running layerdiff" in lowered:
+#         return "Generating transparent layers (LayerDiff 3D)…"
+# 
+#     if "running marigold" in lowered:
+#         return "Estimating pseudo-depth (Marigold)…"
+# 
+#     if "running" in lowered:
+#         return "Separating semantic parts and assembling the PSD…"
+# 
+#     return "Starting the pretrained pipeline…"
 
 
 def find_outputs(job_dir: Path) -> tuple[list[Path], list[Path]]:
@@ -143,11 +160,11 @@ if uploaded is not None:
     )
 
     if run:
-        try:
-            pipeline_root, python = configured_pipeline()
-        except RuntimeError as error:
-            st.error(str(error))
-            st.stop()
+        # try:
+        #     pipeline_root, python = configured_pipeline()
+        # except RuntimeError as error:
+        #     st.error(str(error))
+        #     st.stop()
 
         OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
         job_dir = Path(tempfile.mkdtemp(prefix="job-", dir=OUTPUT_ROOT))
@@ -161,46 +178,59 @@ if uploaded is not None:
         input_path = job_dir / ("input" + suffix)
         input_path.write_bytes(data)
 
-        log_path = job_dir / "pipeline.log"
+        # added path for results - Jia
+        results_dir = job_dir / "results"
+        log_path = results_dir / "pipeline.log"
 
-        command = [
-            python,
-            "-u",
-            str(pipeline_root / "inference" / "scripts" / "inference_psd.py"),
-            "--srcp",
-            str(input_path),
-            "--save_dir",
-            str(job_dir / "results"),
-            "--save_to_psd",
-            "--disable_progressbar",
-        ]
+        # let pipeline_runner handle starting inferenece - Jia
+        try:
+            process = start_inference(
+                    input_path,
+                    results_dir,
+            )
+        except (RuntimeError, FileNotFoundError, OSError) as error:
+            st.error(f"Could not start inference: {error}")
+            st.stop()
+
+
+        # command = [
+        #     python,
+        #     "-u",
+        #     str(pipeline_root / "inference" / "scripts" / "inference_psd.py"),
+        #     "--srcp",
+        #     str(input_path),
+        #     "--save_dir",
+        #     str(job_dir / "results"),
+        #     "--save_to_psd",
+        #     "--disable_progressbar",
+        # ]
 
         status = st.status("Starting the pretrained pipeline…", expanded=True)
         log_view = st.empty()
 
-        with log_path.open("w", encoding="utf-8") as log:
-            process = subprocess.Popen(
-                command,
-                cwd=pipeline_root,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                text=True,
-                env=os.environ.copy(),
+        # with log_path.open("w", encoding="utf-8") as log:
+        #     process = subprocess.Popen(
+        #        command,
+        #        cwd=pipeline_root,
+        #        stdout=log,
+        #        stderr=subprocess.STDOUT,
+        #        text=True,
+        #         env=os.environ.copy(),
+        #     )
+
+        while process.poll() is None:
+            current_log = tail_text(log_path)
+            status.update(
+                label=progress_label(current_log),
+                state="running",
             )
+            log_view.code(
+                current_log[-2500:] or "Waiting for model output…",
+                language="text",
+            )
+            time.sleep(1.0)
 
-            while process.poll() is None:
-                current_log = tail_text(log_path)
-                status.update(
-                    label=progress_label(current_log),
-                    state="running",
-                )
-                log_view.code(
-                    current_log[-2500:] or "Waiting for model output…",
-                    language="text",
-                )
-                time.sleep(1.0)
-
-            exit_code = process.returncode
+        exit_code = process.returncode
 
         final_log = tail_text(log_path)
         log_view.code(
