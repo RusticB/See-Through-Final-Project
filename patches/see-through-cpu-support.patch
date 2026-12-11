@@ -1,0 +1,296 @@
+diff --git a/common/utils/inference_utils.py b/common/utils/inference_utils.py
+index 9c3116f..a5c5b5e 100644
+--- a/common/utils/inference_utils.py
++++ b/common/utils/inference_utils.py
+@@ -28,9 +28,19 @@ VALID_BODY_PARTS_V2 = [
+ layerdiff_pipeline: KDiffusionStableDiffusionXLPipeline = None
+ def apply_layerdiff(
+     imgp: str, pretrained: str, num_inference_steps=30, seed=0, save_dir='workspace/layerdiff_output', target_tag_list=VALID_BODY_PARTS_V2, 
+-    resolution=1280, vae_ckpt=None, unet_ckpt=None, disable_progressbar=False, cache_tag_embeds=True, group_offload=False):
++    resolution=1280, vae_ckpt=None, unet_ckpt=None, disable_progressbar=False, cache_tag_embeds=True, group_offload=False, device="cuda",dtype=None,):
+     
+     global layerdiff_pipeline
++    device = torch.device(device)
++    if dtype is None:
++        dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
++
++    if group_offload and device.type != "cuda":
++        print("Group offload requires CUDA; disabling it for CPU inference.")
++        group_offload = False
++
++    trans_vae = None
++    unet = None
+     if layerdiff_pipeline is None:
+         trans_vae = TransparentVAE.from_pretrained(pretrained, subfolder='trans_vae')
+         if unet_ckpt is None:
+@@ -62,13 +72,13 @@ def apply_layerdiff(
+                 layerdiff_pipeline.trans_vae.decoder.load_state_dict(td_sd)
+                 print(f'load vae from {vae_ckpt}')
+ 
+-        layerdiff_pipeline.vae.to(dtype=torch.bfloat16, device='cuda')
+-        layerdiff_pipeline.trans_vae.to(dtype=torch.bfloat16, device='cuda')
+-        layerdiff_pipeline.unet.to(dtype=torch.bfloat16, device='cuda')
+-        layerdiff_pipeline.text_encoder.to(dtype=torch.bfloat16, device='cuda')
+-        layerdiff_pipeline.text_encoder_2.to(dtype=torch.bfloat16, device='cuda')
++        layerdiff_pipeline.vae.to(device=device, dtype=dtype)
++        layerdiff_pipeline.trans_vae.to(device=device, dtype=dtype)
++        layerdiff_pipeline.unet.to(device=device, dtype=dtype)
++        layerdiff_pipeline.text_encoder.to(device=device, dtype=dtype)
++        layerdiff_pipeline.text_encoder_2.to(device=device, dtype=dtype)
+         if group_offload:
+-            layerdiff_pipeline.enable_group_offload('cuda', num_blocks_per_group=1)
++            layerdiff_pipeline.enable_group_offload(str(device), num_blocks_per_group=1)
+ 
+     pipeline = layerdiff_pipeline
+     if cache_tag_embeds:
+@@ -190,7 +200,7 @@ def apply_layerdiff(
+             prompt=head_tag_list,
+             negative_prompt='',
+             fullpage=input_head,
+-            group_index=1
++            group_index=1,
+         )
+         canvas = np.zeros((resolution, resolution, 4), dtype=np.uint8)
+ 
+@@ -208,20 +218,32 @@ def apply_layerdiff(
+     else:
+         raise
+ 
+-
++    if device.type == "cpu":
++        del pipeline, trans_vae, unet
++        layerdiff_pipeline = None
++        gc.collect()
+ 
+ 
+ marigold_pipeline: MarigoldDepthPipeline = None
+ def apply_marigold(srcp, pretrained: str, num_inference_steps=-1, seed=0, save_dir='workspace/layerdiff_output', target_tag_list=VALID_BODY_PARTS_V2, \
+-    resolution=768, normalize_depth=False, disable_progressbar=False, cache_tag_embeds=True, group_offload=False):
++    resolution=768, normalize_depth=False, disable_progressbar=False, cache_tag_embeds=True, group_offload=False, device="cuda", dtype=None):
+     global marigold_pipeline
++    device = torch.device(device)
++    if dtype is None:
++        dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
++
++    if group_offload and device.type != "cuda":
++        print("Group offload requires CUDA; disabling it for CPU inference.")
++        group_offload = False
++
++    unet = None
+     if marigold_pipeline is None:
+         unet = UNetFrameConditionModel.from_pretrained(pretrained, subfolder='unet')
+         marigold_pipeline = MarigoldDepthPipeline.from_pretrained(pretrained, unet=unet)
+-        marigold_pipeline.to(device='cuda', dtype=torch.bfloat16)
++        marigold_pipeline.to(device=device, dtype=dtype)
+ 
+         if group_offload:
+-            marigold_pipeline.enable_group_offload('cuda', num_blocks_per_group=1)
++            marigold_pipeline.enable_group_offload(str(device), num_blocks_per_group=1)
+ 
+     pipe = marigold_pipeline
+ 
+@@ -349,6 +371,10 @@ def apply_marigold(srcp, pretrained: str, num_inference_steps=-1, seed=0, save_d
+     dict2json(info, infop)
+     Image.fromarray(blended).save(osp.join(saved, 'reconstruction.png'))
+ 
++    if device.type == "cpu":
++        del pipe_out, pipe, unet
++        marigold_pipeline = None
++        gc.collect()
+ 
+ def label_lr_split(labels, stats, id1, id2):
+     label1 = (labels == id1).astype(np.uint8) * 255
+diff --git a/inference/scripts/inference_psd.py b/inference/scripts/inference_psd.py
+index 23fb8a8..487f33c 100644
+--- a/inference/scripts/inference_psd.py
++++ b/inference/scripts/inference_psd.py
+@@ -1,12 +1,12 @@
++import os
+ import os.path as osp
+ import argparse
+ import sys
+-import os
+ 
+ default_n_threads = 8
+-os.environ['OPENBLAS_NUM_THREADS'] = f"{default_n_threads}"
+-os.environ['MKL_NUM_THREADS'] = f"{default_n_threads}"
+-os.environ['OMP_NUM_THREADS'] = f"{default_n_threads}"
++os.environ["OPENBLAS_NUM_THREADS"] = str(default_n_threads)
++os.environ["MKL_NUM_THREADS"] = str(default_n_threads)
++os.environ["OMP_NUM_THREADS"] = str(default_n_threads)
+ 
+ import numpy as np
+ import torch
+@@ -14,28 +14,100 @@ from tqdm import tqdm
+ 
+ from utils.io_utils import find_all_imgs
+ from utils import inference_utils
+-from utils.inference_utils import apply_layerdiff, apply_marigold, further_extr
++from utils.inference_utils import (
++    apply_layerdiff,
++    apply_marigold,
++    further_extr,
++)
+ from utils.torch_utils import seed_everything
+ 
+-if __name__ == '__main__':
+-
++if __name__ == "__main__":
+     parser = argparse.ArgumentParser()
+-    parser.add_argument('--save_dir', type=str, default='workspace/layerdiff_output')
+-    parser.add_argument('--srcp', type=str, default='assets/test_image.png', help='input image')
+-    parser.add_argument('--seed', type=int, default=42)
+-    parser.add_argument('--repo_id_layerdiff', default='layerdifforg/seethroughv0.0.2_layerdiff3d')
+-    parser.add_argument('--repo_id_depth', default='24yearsold/seethroughv0.0.1_marigold')
+-    parser.add_argument('--vae_ckpt', default=None)
+-    parser.add_argument('--unet_ckpt', default=None)
+-    parser.add_argument('--resolution', type=int, default=1280, help="inference resolution of layerdiff")
+-    parser.add_argument('--resolution_depth', type=int, default=768, help="inference resolution of depth model, seethroughv0.0.1_marigold was trained at 768, setting it to -1 will align with layerdiff")
+-    parser.add_argument('--inference_steps', type=int, default=30, help="inference steps of layerdiff")
+-    parser.add_argument('--inference_steps_depth', type=int, default=-1, help="inference steps of depth model")
+-    parser.add_argument('--save_to_psd', action='store_true')
+-    parser.add_argument('--tblr_split', action='store_true', help='try split parts (handwear, eyes, etc) into left-right components')
+-    parser.add_argument('--disable_progressbar', action='store_true', help='hide progressbar')
+-    parser.add_argument('--group_offload', action='store_true')
++
++    parser.add_argument(
++        "--save_dir",
++        type=str,
++        default="workspace/layerdiff_output",
++    )
++    parser.add_argument(
++        "--srcp",
++        type=str,
++        default="assets/test_image.png",
++        help="input image",
++    )
++    parser.add_argument("--seed", type=int, default=42)
++    parser.add_argument(
++        "--repo_id_layerdiff",
++        default="layerdifforg/seethroughv0.0.2_layerdiff3d",
++    )
++    parser.add_argument(
++        "--repo_id_depth",
++        default="24yearsold/seethroughv0.0.1_marigold",
++    )
++    parser.add_argument("--vae_ckpt", default=None)
++    parser.add_argument("--unet_ckpt", default=None)
++
++    parser.add_argument(
++        "--device",
++        choices=["auto", "cpu", "cuda"],
++        default="cuda",
++        help="Inference device. CPU mode is experimental.",
++    )
++    parser.add_argument(
++        "--cpu_threads",
++        type=int,
++        default=8,
++        help="Number of CPU threads to use.",
++    )
++    parser.add_argument("--resolution", type=int, default=None)
++    parser.add_argument("--resolution_depth", type=int, default=None)
++    parser.add_argument("--inference_steps", type=int, default=None)
++
++    parser.add_argument("--inference_steps_depth", type=int, default=-1)
++    parser.add_argument("--save_to_psd", action="store_true")
++    parser.add_argument(
++        "--tblr_split",
++        action="store_true",
++        help="Try splitting supported parts into left/right components.",
++    )
++    parser.add_argument("--disable_progressbar", action="store_true")
++    parser.add_argument("--group_offload", action="store_true")
++
+     args = parser.parse_args()
++
++    if args.device == "auto":
++        args.device = "cuda" if torch.cuda.is_available() else "cpu"
++
++    if args.device == "cuda" and not torch.cuda.is_available():
++        parser.error(
++            "CUDA was requested, but this PyTorch installation has no CUDA "
++            "support. Choose CPU mode or install a CUDA-enabled PyTorch build."
++        )
++
++    device = torch.device(args.device)
++    dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
++
++    if device.type == "cpu":
++        if args.group_offload:
++            print("CPU selected: disabling CUDA group offload.")
++            args.group_offload = False
++
++        torch.set_num_threads(max(1, args.cpu_threads))
++        args.resolution = args.resolution or 384
++        args.resolution_depth = args.resolution_depth or 384
++        args.inference_steps = args.inference_steps or 4
++
++        print(
++            f"CPU mode: {args.resolution}px layer resolution, "
++            f"{args.resolution_depth}px depth resolution, "
++            f"{args.inference_steps} inference steps, "
++            f"{torch.get_num_threads()} threads."
++        )
++    else:
++        args.resolution = args.resolution or 1280
++        args.resolution_depth = args.resolution_depth or 768
++        args.inference_steps = args.inference_steps or 30
++
+     srcp = args.srcp
+ 
+     if osp.isdir(srcp):
+@@ -44,17 +116,44 @@ if __name__ == '__main__':
+         imglist = [srcp]
+ 
+     for srcp in tqdm(imglist):
+-
+         seed_everything(args.seed)
+ 
+-        print('running layerdiff...')
+-        apply_layerdiff(srcp, args.repo_id_layerdiff, save_dir=args.save_dir, seed=args.seed, vae_ckpt=args.vae_ckpt, unet_ckpt=args.unet_ckpt, \
+-            resolution=args.resolution, disable_progressbar=args.disable_progressbar, num_inference_steps=args.inference_steps, group_offload=args.group_offload)
++        print("running layerdiff...")
++        apply_layerdiff(
++            srcp,
++            args.repo_id_layerdiff,
++            save_dir=args.save_dir,
++            seed=args.seed,
++            vae_ckpt=args.vae_ckpt,
++            unet_ckpt=args.unet_ckpt,
++            resolution=args.resolution,
++            disable_progressbar=args.disable_progressbar,
++            num_inference_steps=args.inference_steps,
++            group_offload=args.group_offload,
++            device=device,
++            dtype=dtype,
++        )
+ 
+-        print('running marigold...')
+-        apply_marigold(srcp, args.repo_id_depth, save_dir=args.save_dir, seed=args.seed, disable_progressbar=args.disable_progressbar, \
+-            resolution=args.resolution_depth, num_inference_steps=args.inference_steps_depth, group_offload=args.group_offload)
++        print("running marigold...")
++        apply_marigold(
++            srcp,
++            args.repo_id_depth,
++            save_dir=args.save_dir,
++            seed=args.seed,
++            disable_progressbar=args.disable_progressbar,
++            resolution=args.resolution_depth,
++            num_inference_steps=args.inference_steps_depth,
++            group_offload=args.group_offload,
++            device=device,
++            dtype=dtype,
++        )
+ 
+         srcname = osp.basename(osp.splitext(srcp)[0])
+         saved = osp.join(args.save_dir, srcname)
+-        further_extr(saved, rotate=False, save_to_psd=args.save_to_psd, tblr_split=args.tblr_split)
++
++        further_extr(
++            saved,
++            rotate=False,
++            save_to_psd=args.save_to_psd,
++            tblr_split=args.tblr_split,
++        )
+\ No newline at end of file

@@ -34,13 +34,14 @@ See-through's dependencies are substantial and include compiled packages. Follow
 ## Setup
 
 ```bash
-1. Clone the class project and See-through
+1. Clone the class project and see-through
 # Clone the class project into your repository.
 # Clone the upstream See-through repository separately into its own folder:
-  mkdir ~/CS450_Final_Project/
-  git clone git@github.com:your_username/See-Through-Final-Project.git
-  git clone https://github.com/shitagaki-lab/see-through.git
+  mkdir CS450_Final_Project
+  cd CS450_Final_Project
 
+  git clone https://github.com/RusticB/See-Through-Final-Project.git See-Through-Final-Project
+  git clone https://github.com/shitagaki-lab/see-through.git see-through
 
 # The project should look something like this:
 ~/CS450_Final_Project/
@@ -49,35 +50,51 @@ See-through's dependencies are substantial and include compiled packages. Follow
 └── See-Through-Final-Project/
     └── /   # Class project and team work
 
-2. Install miniforge and run as Administrator:
-     https://github.com/conda-forge/miniforge
+After cloning both repositories, open a terminal in See-Through-Final-Project and apply the patch once:
+  git -C ../see-through apply --check ../See-Through-Final-Project/patches/see-through-cpu-support.patch
+  git -C ../see-through apply ../See-Through-Final-Project/patches/see-through-cpu-support.patch
 
-# Use "Just Me" and set the destination to: "C:\miniforge3"
-# Install and reopen Miniforge Prompt from Start
-# In Miniforge Prompt, run: conda init powershell
 
-3. Install the See-through environment:
-https://github.com/shitagaki-lab/see-through#environment-setup
+2.0 Install Miniforge and create the environment:
+    https://github.com/conda-forge/miniforge
 
-# 1. Create environment
-conda create -n see_through python=3.12 -y
-conda activate see_through
+2.1 On Windows, choose Just Me, use an installation location you can write to, and open Miniforge Prompt. Run this once 'conda init powershell', then close and reopen PowerShell(You may need to run it as Administrator first).
+2.2 On macOS and Linux, install the appropriate Miniforge installer and open a new terminal:
+  conda create -n see_through python=3.12 -y
+  conda activate see_through
 
-# 2. Install PyTorch
-aarch64 users: the pinned versions below may not be available; use torch>=2.9.0 instead
-python -m pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0
-  --index-url https://download.pytorch.org/whl/cpu
+3. Install PyTorch:
+**Important** CPU inference for Windows or Linux when you dont have a supported GPU:
+  python -m pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 
-# 3. AMD ROCm users: install the ROCm wheel set that matches your local ROCm runtime instead.
-For example, on ROCm 7.2: pip install torch torchvision torchaudio \
-  --index-url https://download.pytorch.org/whl/rocm7.2
+On macOS, install the standard PyTorch packages:
+  python -m pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0
 
-# 4. Install dependencies (includes common utilities and annotators)
-python -m pip install -r requirements.txt
+NVIDIA GPU — for compatible NVIDIA GPU and CUDA setup, the upstream repository documents this PyTorch build:
+  python -m pip install torch==2.8.0+cu128 torchvision==0.23.0+cu128 torchaudio==2.8.0+cu128 --index-url https://download.pytorch.org/whl/cu128
 
-# 5. Create assets symlink (you can also copy assets to the root if you prefer)
-New-Item -ItemType Junction -Path .\assets -Target "$PWD\common\assets"
+4. Install the see-through environment:
+  https://github.com/shitagaki-lab/see-through#environment-setup
 
-Select the Conda environment for VS Code: press Ctrl+Shift+P, choose Python:
-Select Interpreter, then select see_through (Python 3.12).
+  cd ../see-through
+  python -m pip install -r requirements.txt
+  For Windows: New-Item -ItemType Junction -Path .\assets -Target "$PWD\common\assets"
+  For macOS or Linux: ln -s common/assets assets
+
+5. Install and run the class web application:
+  cd ../See-Through-Final-Project
+  conda activate see_through
+  python -m pip install -r requirements-app.txt
+
+  Set the see-through path and python interpreter with the sibling-folder layout:
+  SEE_THROUGH_DIR=../see-through
+  SEE_THROUGH_PYTHON=python
+
+  Run the app from the projects root folder:
+  python -m streamlit run app.py
+
+Open the class project folder in VS Code. Press Ctrl+Shift+P, choose Python: Select Interpreter, then select see_through (Python 3.12).
+
+Install python -m pip install python-dotenv
+Run python -m streamlit run app.py to open the streamlit application.
 ```
